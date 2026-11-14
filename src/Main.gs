@@ -61,14 +61,28 @@ function checkForNewVideos() {
   const ss = SpreadsheetApp.getActive();
   const sheet = ss.getSheetByName('Channels');
   if (!sheet) {
-    Logger.log('Error: Could not find sheet named "Channels"');
-    return;
+    throw new Error('Could not find sheet named "Channels"');
+  }
+
+  const channelData = sheet.getDataRange().getValues();
+  const headers = (channelData[0] || []).map((h) => h.toString().trim());
+  const requiredHeaders = ['ChannelName', 'UploadsPlaylistId', 'LastVideoDate'];
+  const missingHeaders = requiredHeaders.filter((header) => !headers.includes(header));
+
+  if (missingHeaders.length > 0) {
+    throw new Error(`Channels sheet is missing required column(s): ${missingHeaders.join(', ')}`);
+  }
+
+  if (!PropertiesService.getScriptProperties().getProperty('YOUTUBE_API_KEY')) {
+    throw new Error('Missing YOUTUBE_API_KEY in Script Properties');
   }
 
   // 🔹 Load routing dynamically
   const EMAIL_ROUTING = getEmailRoutingFromSheet();
-  const channelData = sheet.getDataRange().getValues();
-  const headers = channelData[0].map((h) => h.toString().trim());
+  if (Object.keys(EMAIL_ROUTING).length === 0) {
+    throw new Error('Routing sheet has no valid person and email entries');
+  }
+
 
   // Create a lookup of column indexes by header name
   const col = {};
