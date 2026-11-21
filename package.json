@@ -6,7 +6,7 @@
   "scripts": {
     "lint": "eslint . --ext .js,.gs",
     "format": "prettier --write \"**/*.{js,gs,json,md}\"",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test"
   },
   "type": "commonjs",
   "devDependencies": {
