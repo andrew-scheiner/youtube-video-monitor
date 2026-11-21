@@ -46,12 +46,6 @@ function checkForNewVideosWithOverrideDate(overrideDate) {
     const videos = getNewVideosForChannel(channel);
 
     if (videos && videos.length > 0) {
-      GASLibrary.setDateValue(
-        sheet.getRange(channel.sheetRow, col.LastVideoDate + 1),
-        videos[0].published,
-        { format: 'yyyy-MM-dd' }
-      );
-
       if (!updatesByPerson[channel.person]) {
         updatesByPerson[channel.person] = [];
       }
@@ -63,9 +57,20 @@ function checkForNewVideosWithOverrideDate(overrideDate) {
   Object.entries(updatesByPerson).forEach(([person, updates]) => {
     const recipient = EMAIL_ROUTING[person];
 
-    if (!recipient) return;
+    if (!recipient) {
+      Logger.log(`⚠️ No email configured for '${person}'`);
+      return;
+    }
 
     const { html, inlineImages } = generateEmailContent(updates);
     sendNotificationEmail(html, recipient, inlineImages);
+
+    updates.forEach(({ channel, videos }) => {
+      GASLibrary.setDateValue(
+        sheet.getRange(channel.sheetRow, col.LastVideoDate + 1),
+        videos[0].published,
+        { format: 'yyyy-MM-dd' }
+      );
+    });
   });
 }
