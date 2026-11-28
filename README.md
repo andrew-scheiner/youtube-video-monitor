@@ -7,6 +7,16 @@ A Google Apps Script project for monitoring YouTube channels and their uploads.
 - src/ contains the Apps Script source files
 - ppsscript.json defines the Apps Script project manifest
 
+## Testing and deployment
+
+Run `npm test` locally to execute the Node.js tests. The `test/` directory is
+excluded from clasp uploads because Node.js modules such as `require` are not
+available in Apps Script.
+
+After changing the deployment files, run `clasp status` to check the upload
+list, then `clasp push` to update the Apps Script project. Pushing also removes
+previously uploaded test files from the remote project.
+
 ## Channels Sheet columns and workflow
 
 The sheet currently uses two related columns for each channel:

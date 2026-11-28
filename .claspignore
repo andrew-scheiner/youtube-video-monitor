@@ -1,5 +1,6 @@
 node_modules/
 **/node_modules/**
+test/**
 .vscode/
 *.log
 npm-debug.log*
