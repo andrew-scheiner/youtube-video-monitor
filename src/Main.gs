@@ -172,26 +172,10 @@ function getNewVideosForChannel(channel) {
 
     const url =
       `https://www.googleapis.com/youtube/v3/playlistItems?` +
-      `key=${API_KEY}` +
-      `&playlistId=${channel.uploadsPlaylistId}` +
+      `key=${encodeURIComponent(API_KEY)}` +
+      `&playlistId=${encodeURIComponent(channel.uploadsPlaylistId)}` +
       `&part=snippet` +
-      `&maxResults=5`;
-
-    const response = UrlFetchApp.fetch(url, {
-      muteHttpExceptions: true,
-    });
-
-    const responseCode = response.getResponseCode();
-
-    if (responseCode !== 200) {
-      Logger.log(
-        `⚠️ API failed for ${channel.channelName} (${channel.uploadsPlaylistId}) - HTTP ${responseCode}`
-      );
-      Logger.log(response.getContentText());
-      return [];
-    }
-
-    const data = JSON.parse(response.getContentText());
+      `&maxResults=50`;
 
     const lastNotificationDate = new Date(channel.lastVideoDate);
 
@@ -199,22 +183,63 @@ function getNewVideosForChannel(channel) {
       ? new Date('2000-01-01T00:00:00Z')
       : lastNotificationDate;
 
-    return (data.items || [])
-      .map((item) => {
-        const snippet = item.snippet;
-        const thumbnail = snippet.thumbnails?.medium?.url || '';
+    const videos = [];
+    const seenPageTokens = new Set();
+    let pageToken = '';
 
-        return {
-          title: snippet.title || '',
+    do {
+      const pageUrl = pageToken ? `${url}&pageToken=${encodeURIComponent(pageToken)}` : url;
+      const response = UrlFetchApp.fetch(pageUrl, { muteHttpExceptions: true });
+      const responseCode = response.getResponseCode();
+
+      if (responseCode !== 200) {
+        Logger.log(
+          `⚠️ API failed for ${channel.channelName} (${channel.uploadsPlaylistId}) - HTTP ${responseCode}`
+        );
+        Logger.log(response.getContentText());
+        return [];
+      }
+
+      const data = JSON.parse(response.getContentText());
+      if (!Array.isArray(data.items)) {
+        throw new Error('YouTube API response is missing playlist items');
+      }
+
+      data.items.forEach((item) => {
+        const snippet = item.snippet;
+        const published = snippet?.publishedAt;
+        const publishedDate = new Date(published);
+
+        if (!published || isNaN(publishedDate.getTime())) {
+          throw new Error('Playlist item has an invalid publication date');
+        }
+
+        if (publishedDate <= validLastDate) {
+          return;
+        }
+
+        if (!snippet.title || !snippet.resourceId?.videoId) {
+          throw new Error('New playlist item is missing its title or video ID');
+        }
+
+        videos.push({
+          title: snippet.title,
           link: `https://www.youtube.com/watch?v=${snippet.resourceId.videoId}`,
-          published: snippet.publishedAt || '',
-          thumbnail: thumbnail,
-        };
-      })
-      .filter(
-        (video) => video.title && video.published && new Date(video.published) > validLastDate
-      )
-      .slice(0, 3);
+          published: published,
+          thumbnail: snippet.thumbnails?.medium?.url || '',
+        });
+      });
+
+      pageToken = data.nextPageToken ?? '';
+      if (typeof pageToken !== 'string' || (pageToken && seenPageTokens.has(pageToken))) {
+        throw new Error('YouTube API returned an invalid or repeated page token');
+      }
+      if (pageToken) {
+        seenPageTokens.add(pageToken);
+      }
+    } while (pageToken);
+
+    return videos.sort((a, b) => new Date(b.published) - new Date(a.published));
   } catch (error) {
     Logger.log(
       `❌ Error fetching videos for ${channel.channelName} (UploadsPlaylistId: ${channel.uploadsPlaylistId}): ${error}`
